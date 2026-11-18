@@ -24,3 +24,13 @@ Standard release workflow:
 - Branch naming: `feature/*`, `fix/*`, `refactor/*`
 - Main development branch: `main`
 - Reference documentation: `docs/git-management.md`, `docs/ReleaseRule.md`, `docs/IssueRule.md`
+
+## Release Workflow & Changelog Hub Sync
+
+When a new `.whl` is built and uploaded to `T:\Test_Matrix\packages` (or `\\pnt52\研發本部_技術服務處_公用\Test_Matrix\packages`), you **MUST** also update `T:\Test_Matrix\packages\changelog.html` (along with `changelog_data.js` and `changelog_data.json`):
+
+1. Ensure `CHANGELOG_中文.md` (preferred by the hub parser) and `CHANGELOG.md` contain the new version entry in Keep a Changelog format (`## [x.y.z] - YYYY-MM-DD`, `- **標題**：說明`).
+2. After uploading the `.whl`, run the Changelog Hub generator with `--deploy`:
+   ```bash
+   python D:\4.git\Chamber_Driver\scripts\generate_changelog_hub.py --packages-dir "T:\Test_Matrix\packages" --deploy
+   ```

@@ -168,3 +168,15 @@ Verify the print output shows `\\pnt52\` (double backslash). If it shows `\pnt52
 - Running the build again is safe and idempotent
 - The `py3-none-any.whl` from `python -m build --wheel` is a different (unprotected) build
 - `py.typed` (PEP 561 marker) is included via package-data so type checkers recognize the package
+
+---
+
+## Update Changelog Hub (`T:\Test_Matrix\packages\changelog.html`)
+
+After uploading the new `.whl` to `T:\Test_Matrix\packages`, you **MUST** update the Changelog Hub (`changelog.html`, `changelog_data.js`, `changelog_data.json`):
+
+1. Verify `CHANGELOG_中文.md` and `CHANGELOG.md` include the released version entry.
+2. Run:
+   ```bash
+   python D:\4.git\Chamber_Driver\scripts\generate_changelog_hub.py --packages-dir "T:\Test_Matrix\packages" --deploy
+   ```
