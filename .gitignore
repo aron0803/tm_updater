@@ -16,5 +16,6 @@ nuitka-crash-report.xml
 .superpowers/
 node_modules/
 src/updater/gui/frontend/dist/
+rust/target/
 
 *.spec

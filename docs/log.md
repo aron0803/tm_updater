@@ -2,6 +2,33 @@
 
 
 
+### [2026-12-02 14:10] 以 Rust 原生實作 tm_updater 單一執行檔後端（updater_gui.exe 與 updater.exe）
+
+- **對應意圖 (Intention)**：`docs/intention.md` [2026-12-02 13:56] 任務意圖：以 Rust 原生重寫 tm_updater 執行檔後端（單一 EXE 零打包特徵）
+- **對應規格 (Spec/Schema)**：`docs/specs/rust_backend_spec.md`
+- **修改原因 (Why)**：
+  - Nuitka `--onefile` 打包檔因內含 Python 自解壓引導器特徵，會於產出或執行時被企業防毒（Trend Micro Apex One）直接隔離刪除。
+  - 改以 Rust 原生靜態編譯單一 `.exe`（無自解壓 Temp 行為、無 Python packer 特徵），同時完整沿用現有 Vue 前端。
+- **修改方式 (How & What)**：
+  - 新增 `rust/` Cargo crate：
+    - `rust/src/config.rs`：`updater.toml` 解析（支援 UTF-8 BOM / UTF-16 / Big5 CP950）。
+    - `rust/src/state.rs`：`updater_state.toml` 讀寫與舊版 JSON 遷移。
+    - `rust/src/target.rs`：目標專案、`.venv`、`packages` 來源解析優先鏈（使用 `dunce::canonicalize` 去除 Windows `\\?\` 前綴）。
+    - `rust/src/core.rs`：`.whl` 掃描、`pep440_rs` 版本比對、透過 `CREATE_NO_WINDOW` 呼叫目標 `python.exe -m pip` 執行掃描/安裝/解除安裝。
+    - `rust/src/launcher.rs`：更新後啟動目標執行檔。
+    - `rust/src/bridge.rs`：WebView2 `window.pywebview.api`（15 個方法與 6 個回呼事件）相容橋接層。
+    - `rust/src/bin/updater_gui.rs`：以 `tao` + `wry` + `rfd` + `include_dir` 內嵌 Vue 前端產出單一 `updater_gui.exe`。
+    - `rust/src/bin/updater.rs`：以 `clap` 實作 CLI `updater.exe`。
+  - 新增 `scripts/build_rust.bat` 一鍵建置前端與 Rust release 單一執行檔至 `dist/`。
+  - `.gitignore` 新增 `rust/target/`。
+- **驗證與測試 (Verification & Testing)**：
+  - `cargo test`：10 個單元測試全數通過（`10 passed; 0 failed`）。
+  - `cargo build --release` 成功產出 `dist/updater_gui.exe`（2,362,368 bytes）與 `dist/updater.exe`（1,427,968 bytes），兩者皆未遭 Trend Micro Apex One 隔離。
+  - `.\dist\updater.exe --source "D:\4.git\tm_updater" --dry-run --debug` 實測可正常解析 `.venv` 並以 exit code 0 完成乾跑。
+- **結果 (Result)**：
+  - 成功產出體積約 2.25 MB 的原生單一 GUI 執行檔與 1.36 MB 的原生 CLI 執行檔，完整對齊原規格並通過防毒實測。
+
+
 ### [2026-12-02 13:08] 清理 repo 中繼建置產物、修正 AGENTS.md 與 Nuitka 版本偵測
 
 - **對應意圖 (Intention)**：清理 `dist/` 中繼資料夾與錯誤的專案設定，並釐清單一執行檔（onefile）無法使用的原因

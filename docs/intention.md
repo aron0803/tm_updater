@@ -1,6 +1,6 @@
 # Current Active Intentions
 
-## [2026-12-02 13:56] 任務意圖：以 Rust 原生重寫 tm_updater 執行檔後端（單一 EXE 零打包特徵） [Status: Spec-Review]
+## [2026-12-02 13:56] 任務意圖：以 Rust 原生重寫 tm_updater 執行檔後端（單一 EXE 零打包特徵） [Status: Done]
 - **核心目標 (Objective)**：
   - 將 `updater_gui.exe` 與 `updater.exe` 後端移植為 Rust 原生執行檔（使用 `tao` + `wry` WebView2 + `rfd` + `pep440_rs`），徹底消除 Nuitka `--onefile` 遭 Trend Micro Apex One 防毒誤殺的問題。
   - 完整沿用現有 `src/updater/gui/frontend/` Vue 前端，不更動前端元件與 Vitest 測試。
