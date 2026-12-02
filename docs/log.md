@@ -2,6 +2,23 @@
 
 
 
+### [2026-12-02 14:17] 修正跨電腦啟動 updater_gui.exe 閃退問題（WebView2 資料目錄與錯誤彈窗）
+
+- **對應意圖 (Intention)**：`docs/intention.md` [2026-12-02 13:56]
+- **對應規格 (Spec/Schema)**：`docs/specs/rust_backend_spec.md`
+- **修改原因 (Why)**：
+  - 在其他電腦或唯讀／網路磁碟執行 `updater_gui.exe` 時，若 `WebView2` 預設將 `EBWebView` 寫入 exe 同層目錄會因權限不足失敗，或因缺少 WebView2 Runtime 導致 `.expect()` 靜默 panic 閃退。
+- **修改方式 (How & What)**：
+  - `rust/src/bin/updater_gui.rs`：
+    - 透過 `WebContext::new(Some(%LOCALAPPDATA%\Test Matrix\Updater\WebView2))` 指定可寫入之本機使用者資料夾。
+    - 加入全域 `std::panic::set_hook` 與 `report_fatal`，發生啟動錯誤時寫入 `updater_gui_crash.log` 並跳出原生錯誤對話框提示原因（不再靜默閃退）。
+- **驗證與測試 (Verification & Testing)**：
+  - `cargo build --release --bin updater_gui` 編譯通過。
+  - 實測啟動 `dist/updater_gui.exe` 保持運行未閃退，且未遭防毒攔截。
+- **結果 (Result)**：
+  - 解決跨電腦／唯讀路徑下的 WebView2 靜默閃退問題。
+
+
 ### [2026-12-02 14:10] 以 Rust 原生實作 tm_updater 單一執行檔後端（updater_gui.exe 與 updater.exe）
 
 - **對應意圖 (Intention)**：`docs/intention.md` [2026-12-02 13:56] 任務意圖：以 Rust 原生重寫 tm_updater 執行檔後端（單一 EXE 零打包特徵）
