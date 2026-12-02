@@ -1,5 +1,18 @@
 # Current Active Intentions
 
+## [2026-12-02 13:56] 任務意圖：以 Rust 原生重寫 tm_updater 執行檔後端（單一 EXE 零打包特徵） [Status: Spec-Review]
+- **核心目標 (Objective)**：
+  - 將 `updater_gui.exe` 與 `updater.exe` 後端移植為 Rust 原生執行檔（使用 `tao` + `wry` WebView2 + `rfd` + `pep440_rs`），徹底消除 Nuitka `--onefile` 遭 Trend Micro Apex One 防毒誤殺的問題。
+  - 完整沿用現有 `src/updater/gui/frontend/` Vue 前端，不更動前端元件與 Vitest 測試。
+- **驗收標準 (Acceptance Criteria)**：
+  1. 完整實作 `docs/specs/rust_backend_spec.md` 定義之 `window.pywebview.api` 15 個方法與 6 個回呼事件。
+  2. CLI (`updater.exe`) 與 GUI (`updater_gui.exe`) 支援現有 `--project`、`--source`、`--venv`、`--packages`、`--dry-run` 參數與 `updater.toml` / `updater_state.toml`。
+  3. Rust 單元測試 (`cargo test`) 涵蓋設定編碼、目標解析、PEP 440 比對並全數通過。
+  4. `cargo build --release` 產出之單一執行檔可正常啟動並通過本機 Trend Micro 防毒實測。
+- **範疇邊界 (In-Scope & Out-of-Scope)**：
+  - 涵蓋範圍：`rust/` crate、`scripts/build_rust.bat`、`docs/specs/rust_backend_spec.md`。
+  - 本次不做 (Non-Goals)：不修改 `src/updater/gui/frontend` 介面排版或移除既有 `src/updater/` Python 套件。
+
 ## [2026-11-05 13:55] 任務意圖：徹底清除 PNT52 殘留引用與日誌錯誤，保證純本地/離線運作 [Status: In-Progress]
 - **核心目標 (Objective)**：
   - 解決使用者在完全離線/內網環境下更新 whl 時，仍在 Log Console 或設定中看到檢查 `\\pnt52\...` 網路碟的問題。
