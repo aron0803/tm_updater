@@ -11,6 +11,6 @@ def get_version() -> str:
     In development (running from source), returns 'develop version'.
     In production (frozen EXE), returns the hardcoded __version__.
     """
-    if getattr(sys, "frozen", False):
+    if getattr(sys, "frozen", False) or "__compiled__" in globals():
         return __version__
     return "develop version"

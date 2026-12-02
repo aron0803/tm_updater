@@ -2,6 +2,24 @@
 
 
 
+### [2026-12-02 13:08] 清理 repo 中繼建置產物、修正 AGENTS.md 與 Nuitka 版本偵測
+
+- **對應意圖 (Intention)**：清理 `dist/` 中繼資料夾與錯誤的專案設定，並釐清單一執行檔（onefile）無法使用的原因
+- **對應規格 (Spec/Schema)**：`src/updater/__init__.py:get_version`, `AGENTS.md`
+- **修改原因 (Why)**：
+  1. `dist/` 殘留 Nuitka 中繼編譯目錄（`main.build`、`onedir_build`、`onefile_build`、`build_report_*.txt`）與空的 `onefile/` 目錄（`updater_gui.exe` onefile 已被 Trend Micro Apex One 防毒隔離刪除）。
+  2. `AGENTS.md` 先前自 `test_matrix` 直接複製而來，內含錯誤的目錄路徑（`./src/test_matrix`、`start_api_server.py`）與語言規則衝突。
+  3. `src/updater/__init__.py` 的 `get_version()` 僅檢查 `sys.frozen`，在 Nuitka standalone 模式下會回傳 `"develop version"` 而非 `__version__`。
+- **修改方式 (How & What)**：
+  - 清理 `dist/` 中繼建置目錄，保留正式發行產物 `updater_gui.dist`、`updater_gui.zip`、`updater.dist`、`updater.zip`。
+  - 修正 [AGENTS.md](file:///d:/4.git/tm_updater/AGENTS.md) 的專案目錄結構、發佈流程與語言規範，對齊 `tm_updater`。
+  - 更新 [src/updater/__init__.py](file:///d:/4.git/tm_updater/src/updater/__init__.py) 的 `get_version()`，新增 `"__compiled__" in globals()` 判斷以支援 Nuitka 編譯後正確顯示版本號。
+- **驗證與測試 (Verification & Testing)**：
+  - 執行 `.venv\Scripts\python.exe -m pytest tests/test_core.py tests/test_config.py tests/test_target.py` 驗證核心模組正常。
+- **結果 (Result)**：
+  - Repo 結構與 `dist/` 目錄已整理乾淨，Nuitka 版本偵測已修正。
+
+
 ### [2026-11-13 11:35] 整合 test_matrix 版本控制與 AI 流程體系、建置 Nuitka 獨立執行檔並準備發佈
 
 - **對應意圖 (Intention)**：對齊 `test_matrix` 專案之版本控制管理、AI 技能與發佈流程規範，並以 Nuitka 建置獨立發佈包
