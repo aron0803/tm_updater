@@ -195,8 +195,9 @@ def install_whl(whl_path: Path, python_exe: Path) -> tuple[bool, str]:
                 "pip",
                 "install",
                 "--no-index",
+                # Resolve dependencies from the same source folder (matches the Rust backend).
+                f"--find-links={whl_path.parent}",
                 str(whl_path),
-                "--no-deps",
                 "--no-input",
             ],
             capture_output=True,
