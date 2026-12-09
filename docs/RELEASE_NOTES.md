@@ -1,4 +1,27 @@
-# Release Notes - Updater v1.5.2 (Latest)
+# Release Notes - Updater v1.5.3 (Latest)
+
+## Summary
+
+Test Matrix Updater v1.5.3 ships the native Rust backend as single-file `updater_gui.exe` / `updater.exe`, and now installs dependencies that are missing even when every managed package is already up to date.
+
+## What's New
+
+### Missing dependency repair
+- Scan and update run `pip check`. Any missing dependency that has a wheel in the packages source is installed automatically.
+- Fixes the case where a package was up to date but a dependency added later was never installed (for example `i2c_driver` needing `pysub20`, which made the I2C hardware drivers disappear).
+- A missing dependency with no wheel in the source, or a version conflict, is shown in the log as an error but does not stop the run.
+- CLI `--dry-run` lists missing dependencies.
+
+### Native Rust backend
+- `updater_gui.exe` and `updater.exe` are single-file Rust executables (no Python runtime needed for the updater itself).
+- WebView2 data is stored under `%LOCALAPPDATA%`; a start failure now shows an error dialog.
+
+### Fixes
+- Python backend no longer installs wheels with `--no-deps`; dependencies are resolved from the same source folder.
+
+---
+
+# Release Notes - Updater v1.5.2
 
 ## Summary
 

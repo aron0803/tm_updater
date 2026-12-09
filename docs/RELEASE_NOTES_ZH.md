@@ -1,4 +1,26 @@
-# 發佈說明 - Updater v1.5.2 (最新)
+# 發佈說明 - Updater v1.5.3 (最新)
+
+## 摘要
+Test Matrix Updater v1.5.3 改用原生 Rust 後端，提供單一執行檔 `updater_gui.exe` / `updater.exe`；即使所有管理套件都已是最新版，也會自動補裝缺少的相依套件。
+
+## 新增功能與改進
+
+### 1. 自動補裝缺少的相依套件
+- 掃描與更新時執行 `pip check`，套件來源中有 .whl 的缺少相依套件會自動安裝。
+- 修正「套件已是最新版，但之後新增的相依套件從未被安裝」的問題（例如 `i2c_driver` 需要 `pysub20`，導致 I2C 硬體驅動無法載入）。
+- 套件來源中沒有 .whl 的缺少套件，或版本衝突，會在日誌顯示錯誤，但不會中斷流程。
+- CLI `--dry-run` 會列出缺少的相依套件。
+
+### 2. 原生 Rust 後端
+- `updater_gui.exe` 與 `updater.exe` 為單一 Rust 執行檔（更新程式本身不需 Python 執行環境）。
+- WebView2 資料改存於 `%LOCALAPPDATA%`；啟動失敗時會顯示錯誤對話框。
+
+### 3. 修正
+- Python 後端安裝 wheel 時不再使用 `--no-deps`，改從同一來源資料夾解析相依套件。
+
+---
+
+# 發佈說明 - Updater v1.5.2
 
 ## 摘要
 Test Matrix Updater v1.5.2 提供具備 100% 離線支援、動態來源配置（TOML）、套件右鍵選單（安裝/重新安裝/移除）與 Nuitka 獨立執行檔打包之完整更新工具。

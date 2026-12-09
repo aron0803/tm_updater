@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-09
+
+### Added
+- native Rust backend: `updater_gui.exe` and `updater.exe` are now single-file Rust executables (WebView2 GUI, same Vue frontend), built with `scripts/build_rust.bat`
+- missing dependency repair: scan and update run `pip check` and install any missing dependency that has a wheel in the packages source. A package that is already up to date is never reinstalled, so a dependency added to it later (for example `i2c_driver` needing `pysub20`) was never installed before
+- CLI `--dry-run` lists missing dependencies; a normal run repairs them even when all packages are up to date
+
+### Changed
+- a missing dependency with no wheel in the source, or a version conflict, is shown as an error in the log but does not fail the run (the updater cannot fix it)
+
+### Fixed
+- Python backend `install_whl` no longer uses `--no-deps`; it resolves dependencies from the same source folder, matching the Rust backend
+- GUI WebView2 data folder moved to `%LOCALAPPDATA%` (no write access needed next to the exe), and a fatal start error now shows a dialog instead of closing silently
+
 ## [1.5.2] - 2026-10-29
 
 ### Changed
@@ -110,7 +124,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Migrated updater.py from test_matrix root to independent Updater sub-project
 
-[Unreleased]: https://github.com/lwsvincent/tm_updater/compare/updater-1.5.2...HEAD
+[Unreleased]: https://github.com/lwsvincent/tm_updater/compare/updater-1.5.3...HEAD
+[1.5.3]: https://github.com/lwsvincent/tm_updater/compare/updater-1.5.2...updater-1.5.3
 [1.5.2]: https://github.com/lwsvincent/tm_updater/compare/updater-1.5.1...updater-1.5.2
 [1.5.1]: https://github.com/lwsvincent/tm_updater/compare/updater-1.5.0...updater-1.5.1
 [1.5.0]: https://github.com/lwsvincent/tm_updater/compare/updater-1.4.0...updater-1.5.0
