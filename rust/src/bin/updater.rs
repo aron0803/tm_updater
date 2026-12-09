@@ -1,8 +1,8 @@
 use clap::Parser;
 use std::path::PathBuf;
 use tm_updater::core::{
-    check_updates, get_installed_versions_batch, install_updates, scan_packages,
-    UPDATABLE_STATUSES,
+    check_dependencies, check_updates, fixable_missing, get_installed_versions_batch,
+    install_updates, repair_missing_dependencies, scan_packages, UPDATABLE_STATUSES,
 };
 use tm_updater::launcher::{launch_executable, should_launch};
 use tm_updater::target::{pick_source, resolve_target, resolve_venv_arg, ORIGIN_CLI};
@@ -104,6 +104,28 @@ fn main() {
         );
     }
 
+    // Packages that are up to date can still miss a dependency added later.
+    let fixable_deps = match check_dependencies(&python_exe) {
+        Ok(dep) => {
+            let fixable = fixable_missing(&dep, &source_res.path);
+            for name in &dep.missing {
+                if fixable.contains(name) {
+                    println!("  [missing dependency] {name} (will install from source)");
+                } else {
+                    println!("  [missing dependency] {name} (no wheel in source)");
+                }
+            }
+            for line in &dep.conflicts {
+                println!("  [dependency conflict] {line}");
+            }
+            fixable
+        }
+        Err(msg) => {
+            eprintln!("[ERROR] {msg}");
+            Vec::new()
+        }
+    };
+
     if cli.dry_run {
         println!("[DRY-RUN] No changes applied.");
         return;
@@ -114,13 +136,13 @@ fn main() {
         .filter(|s| UPDATABLE_STATUSES.contains(&s.status.as_str()))
         .count();
 
-    if updatable_count == 0 {
+    if updatable_count == 0 && fixable_deps.is_empty() {
         println!("All packages are up to date.");
         return;
     }
 
     let mut logger = |lvl: &str, msg: &str| cli_progress(lvl, msg);
-    let result = install_updates(
+    let mut result = install_updates(
         &statuses,
         &python_exe,
         &source_res.path,
@@ -128,6 +150,8 @@ fn main() {
         false,
         &mut logger,
     );
+    let repair = repair_missing_dependencies(&python_exe, &source_res.path, &mut logger);
+    result.absorb_repair(&repair);
 
     println!(
         "Summary: total={}, updated={}, failed={}",

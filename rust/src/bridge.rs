@@ -1,8 +1,8 @@
 use crate::config::UpdaterConfig;
 use crate::core::{
-    check_updates, clear_pip_cache, get_all_versions, get_installed_versions_batch,
-    install_updates, scan_packages, uninstall_package, PackageStatus, STATUS_UPDATE_AVAILABLE,
-    UPDATABLE_STATUSES,
+    check_dependencies, check_updates, clear_pip_cache, fixable_missing, get_all_versions,
+    get_installed_versions_batch, install_updates, repair_missing_dependencies, scan_packages,
+    uninstall_package, PackageStatus, STATUS_UPDATE_AVAILABLE, UPDATABLE_STATUSES,
 };
 use crate::launcher::launch_executable;
 use crate::state::{
@@ -505,9 +505,35 @@ impl Backend {
             let statuses = check_updates(&packages, &installed, &available);
             me.push_packages(&statuses);
 
-            let has_updates = statuses
+            let mut has_updates = statuses
                 .iter()
                 .any(|s| UPDATABLE_STATUSES.contains(&s.status.as_str()));
+
+            // A package can be up to date while one of its dependencies is missing
+            // (e.g. a dependency added in a later build). Treat a fixable gap as an update.
+            match check_dependencies(&py) {
+                Ok(dep) if !dep.is_clean() => {
+                    let fixable = fixable_missing(&dep, &source.path);
+                    if !fixable.is_empty() {
+                        me.push_log(
+                            "info",
+                            &format!("缺少相依套件，更新時會自動補裝: {}", fixable.join(", ")),
+                        );
+                        has_updates = true;
+                    }
+                    for name in dep.missing.iter().filter(|n| !fixable.contains(n)) {
+                        me.push_log(
+                            "error",
+                            &format!("{name}: 缺少此相依套件，且 packages 來源中沒有它的 .whl"),
+                        );
+                    }
+                    for line in &dep.conflicts {
+                        me.push_log("error", &format!("相依版本問題: {line}"));
+                    }
+                }
+                Ok(_) => {}
+                Err(msg) => me.push_log("error", &msg),
+            }
 
             me.eval_js(format!(
                 "window.onScanComplete({}, {})",
@@ -539,7 +565,9 @@ impl Backend {
             let statuses = check_updates(&packages, &installed, &available);
 
             let mut logger = |lvl: &str, msg: &str| me.push_log(lvl, msg);
-            let result = install_updates(&statuses, &py, &source_path, None, false, &mut logger);
+            let mut result = install_updates(&statuses, &py, &source_path, None, false, &mut logger);
+            let repair = repair_missing_dependencies(&py, &source_path, &mut logger);
+            result.absorb_repair(&repair);
 
             let avail_now = scan_packages(&source_path);
             let inst_now = get_installed_versions_batch(&py, &packages);
@@ -610,7 +638,7 @@ impl Backend {
             }
 
             let mut logger = |lvl: &str, msg: &str| me.push_log(lvl, msg);
-            let result = install_updates(
+            let mut result = install_updates(
                 &target_statuses,
                 &python_exe,
                 &source_path,
@@ -618,6 +646,8 @@ impl Backend {
                 true,
                 &mut logger,
             );
+            let repair = repair_missing_dependencies(&python_exe, &source_path, &mut logger);
+            result.absorb_repair(&repair);
 
             let avail_now = scan_packages(&source_path);
             let inst_now = get_installed_versions_batch(&python_exe, &packages);

@@ -79,6 +79,16 @@ impl UpdateResult {
     pub fn all_success(&self) -> bool {
         self.failed == 0
     }
+
+    /// Fold a dependency repair into this result. Install failures count as
+    /// failures; dependencies with no wheel in the source are reported in the
+    /// log only, since the updater cannot fix them.
+    pub fn absorb_repair(&mut self, repair: &RepairResult) {
+        self.total += repair.installed.len() + repair.failures.len();
+        self.updated += repair.installed.len();
+        self.failed += repair.failures.len();
+        self.failures.extend(repair.failures.iter().cloned());
+    }
 }
 
 pub fn parse_wheel_filename(filename: &str) -> Option<(String, String)> {
@@ -428,6 +438,179 @@ pub fn install_updates(
     }
 }
 
+/// Result of `pip check`, split into what the updater can act on.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DependencyCheck {
+    /// Normalized names of required packages that are not installed.
+    pub missing: Vec<String>,
+    /// Other problems (e.g. wrong version installed), as raw `pip check` lines.
+    pub conflicts: Vec<String>,
+}
+
+impl DependencyCheck {
+    pub fn is_clean(&self) -> bool {
+        self.missing.is_empty() && self.conflicts.is_empty()
+    }
+}
+
+/// Parse `pip check` output.
+///
+/// Lines look like:
+///   `i2c-driver 2.0.3 requires pysub20, which is not installed.`
+///   `foo 1.0 has requirement bar>=2.0, but you have bar 1.0.`
+pub fn parse_pip_check_output(output: &str) -> DependencyCheck {
+    let mut check = DependencyCheck::default();
+    for raw in output.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with("No broken requirements") {
+            continue;
+        }
+        if let (Some(start), Some(end)) = (line.find(" requires "), line.rfind(", which is not installed")) {
+            let begin = start + " requires ".len();
+            if begin < end {
+                let name = normalize_name(line[begin..end].trim());
+                if !name.is_empty() && !check.missing.contains(&name) {
+                    check.missing.push(name);
+                }
+                continue;
+            }
+        }
+        if !check.conflicts.iter().any(|c| c == line) {
+            check.conflicts.push(line.to_string());
+        }
+    }
+    check
+}
+
+/// Run `pip check` in the target venv.
+pub fn check_dependencies(python_exe: &Path) -> Result<DependencyCheck, String> {
+    let mut cmd = Command::new(python_exe);
+    cmd.args(["-m", "pip", "check"]);
+    match run_command_with_timeout(cmd, Duration::from_secs(60)) {
+        // pip check exits 0 when clean and 1 when it found problems.
+        Ok((0, stdout, _)) | Ok((1, stdout, _)) => Ok(parse_pip_check_output(&stdout)),
+        Ok((code, stdout, stderr)) => Err(format!(
+            "pip check failed (code {code}): {}",
+            if stderr.trim().is_empty() { stdout.trim() } else { stderr.trim() }
+        )),
+        Err(msg) => Err(format!("pip check failed: {msg}")),
+    }
+}
+
+/// Missing dependencies that can be installed from `source_path`.
+pub fn fixable_missing(check: &DependencyCheck, source_path: &Path) -> Vec<String> {
+    let available = scan_packages(source_path);
+    check
+        .missing
+        .iter()
+        .filter(|name| available.contains_key(name.as_str()))
+        .cloned()
+        .collect()
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RepairResult {
+    /// Dependencies installed by this run.
+    pub installed: Vec<String>,
+    /// Dependencies whose install failed: (name, error).
+    pub failures: Vec<(String, String)>,
+    /// Dependencies that are missing but have no wheel in the source folder.
+    pub not_in_source: Vec<String>,
+    /// Problems still reported by `pip check` after the repair (raw lines).
+    pub remaining: Vec<String>,
+}
+
+/// Install any missing dependency reported by `pip check` from the source folder.
+///
+/// Needed because a package that is already up to date is never re-installed,
+/// so a dependency added to it later would otherwise never be installed.
+pub fn repair_missing_dependencies(
+    python_exe: &Path,
+    source_path: &Path,
+    on_progress: &mut dyn FnMut(&str, &str),
+) -> RepairResult {
+    let mut result = RepairResult::default();
+
+    on_progress("info", "相依套件檢查 (pip check)...");
+    let check = match check_dependencies(python_exe) {
+        Ok(c) => c,
+        Err(msg) => {
+            on_progress("error", &msg);
+            result.remaining.push(msg);
+            return result;
+        }
+    };
+    if check.is_clean() {
+        on_progress("success", "相依套件完整");
+        return result;
+    }
+
+    let fixable = fixable_missing(&check, source_path);
+    for name in &check.missing {
+        if !fixable.contains(name) {
+            on_progress(
+                "error",
+                &format!("{name}: 缺少此相依套件，且 packages 來源中沒有它的 .whl"),
+            );
+            result.not_in_source.push(name.clone());
+        }
+    }
+
+    for name in &fixable {
+        on_progress("info", &format!("{name}: 補裝缺少的相依套件..."));
+        let mut cmd = Command::new(python_exe);
+        cmd.args([
+            "-m",
+            "pip",
+            "install",
+            "--no-index",
+            "--find-links",
+            &source_path.display().to_string(),
+            name.as_str(),
+        ]);
+        let t0 = Instant::now();
+        match run_command_with_timeout(cmd, Duration::from_secs(120)) {
+            Ok((0, _, _)) => {
+                on_progress(
+                    "success",
+                    &format!("{name}: 已補裝 ({:.1}s)", t0.elapsed().as_secs_f64()),
+                );
+                result.installed.push(name.clone());
+            }
+            Ok((_code, stdout, stderr)) => {
+                let err = if stderr.trim().is_empty() { stdout.trim().to_string() } else { stderr.trim().to_string() };
+                on_progress("error", &format!("{name}: 補裝失敗 - {err}"));
+                result.failures.push((name.clone(), err));
+            }
+            Err(msg) => {
+                on_progress("error", &format!("{name}: 補裝失敗 - {msg}"));
+                result.failures.push((name.clone(), msg));
+            }
+        }
+    }
+    clear_pip_cache();
+
+    match check_dependencies(python_exe) {
+        Ok(after) => {
+            for name in &after.missing {
+                result.remaining.push(format!("missing: {name}"));
+            }
+            for line in &after.conflicts {
+                on_progress("error", &format!("相依版本問題: {line}"));
+                result.remaining.push(line.clone());
+            }
+            if after.is_clean() {
+                on_progress("success", "相依套件完整");
+            }
+        }
+        Err(msg) => {
+            on_progress("error", &msg);
+            result.remaining.push(msg);
+        }
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,5 +659,35 @@ mod tests {
         assert_eq!(statuses[1].status, STATUS_UP_TO_DATE);
         assert_eq!(statuses[2].status, STATUS_NOT_INSTALLED);
         assert_eq!(statuses[3].status, STATUS_NOT_IN_SOURCE);
+    }
+
+    #[test]
+    fn test_parse_pip_check_output() {
+        let out = "\
+i2c-driver 2.0.3 requires pysub20, which is not installed.
+gpio-driver 3.1.4 requires pysub20, which is not installed.
+acbel-r90000 1.0.0 requires usb-hid, which is not installed.
+foo 1.0 has requirement bar>=2.0, but you have bar 1.0.
+";
+        let check = parse_pip_check_output(out);
+        assert_eq!(check.missing, vec!["pysub20", "usb-hid"]);
+        assert_eq!(check.conflicts, vec!["foo 1.0 has requirement bar>=2.0, but you have bar 1.0."]);
+        assert!(!check.is_clean());
+
+        let clean = parse_pip_check_output("No broken requirements found.\n");
+        assert!(clean.is_clean());
+    }
+
+    #[test]
+    fn test_fixable_missing_only_returns_wheels_in_source() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("pysub20-0.0.2-py3-none-any.whl"), b"").unwrap();
+        fs::write(dir.path().join("usb_hid-0.2.1-py3-none-any.whl"), b"").unwrap();
+
+        let check = DependencyCheck {
+            missing: vec!["pysub20".into(), "usb-hid".into(), "mangum".into()],
+            conflicts: vec![],
+        };
+        assert_eq!(fixable_missing(&check, dir.path()), vec!["pysub20", "usb-hid"]);
     }
 }
